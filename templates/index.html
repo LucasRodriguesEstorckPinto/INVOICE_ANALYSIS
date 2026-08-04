@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Somar PDF por médico</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="container">
+    <h1>Somar PDF por médico</h1>
+    <p>Envie o demonstrativo em PDF e veja o total por médico.</p>
+
+    <form action="/upload" method="post" enctype="multipart/form-data" class="card">
+      <input type="file" name="file" accept="application/pdf" required>
+      <button type="submit">Processar PDF</button>
+    </form>
+
+    {% if result %}
+      <section class="card">
+        <h2>Resultado</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Médico</th>
+              <th>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in result %}
+            <tr>
+              <td>{{ row.medico }}</td>
+              <td>R$ {{ "%.2f"|format(row.total) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <p class="grand">Total geral: R$ {{ "%.2f"|format(grand_total) }}</p>
+      </section>
+    {% endif %}
+  </main>
+</body>
+</html>
