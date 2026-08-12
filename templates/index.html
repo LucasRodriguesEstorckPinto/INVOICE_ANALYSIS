@@ -1,43 +1,153 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Somar PDF por médico</title>
-  <link rel="stylesheet" href="/static/style.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Análise de Faturamento Unimed</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/static/style.css">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 </head>
-<body>
-  <main class="container">
-    <h1>Somar PDF por médico</h1>
-    <p>Envie o demonstrativo em PDF e veja o total por médico.</p>
+<body class="bg-gray-50 min-h-screen font-sans text-gray-800">
+    <div class="max-w-4xl mx-auto px-4 py-12">
+        <div class="text-center mb-10">
+            <h1 class="text-3xl font-bold text-blue-900 mb-2">Análise de Faturamento</h1>
+            <p class="text-gray-500">Faça o upload do demonstrativo analítico mensal da Unimed.</p>
+        </div>
 
-    <form action="/upload" method="post" enctype="multipart/form-data" class="card">
-      <input type="file" name="file" accept="application/pdf" required>
-      <button type="submit">Processar PDF</button>
-    </form>
+        <div class="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 mb-8">
+            <form id="uploadForm" class="text-center">
+                <div id="dropZone" class="border-2 border-dashed border-blue-200 rounded-xl p-10 transition-colors hover:border-blue-500 hover:bg-blue-50 cursor-pointer">
+                    <i class="fas fa-file-pdf text-4xl text-blue-400 mb-4"></i>
+                    <p class="text-gray-600 mb-2">Arraste e solte o arquivo <b>PDF</b> aqui</p>
+                    <p class="text-sm text-gray-400 mb-4">ou clique para selecionar</p>
+                    <input type="file" id="pdfFile" name="file" accept=".pdf" class="hidden">
+                    <button type="button" onclick="document.getElementById('pdfFile').click()" class="bg-blue-600 text-white px-6 py-2 rounded-lg font-medium hover:bg-blue-700 transition-colors">
+                        Selecionar PDF
+                    </button>
+                </div>
+            </form>
+            <div id="fileNameDisplay" class="mt-4 text-center text-sm font-medium text-blue-600 hidden"></div>
+        </div>
 
-    {% if result %}
-      <section class="card">
-        <h2>Resultado</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Médico</th>
-              <th>Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for row in result %}
-            <tr>
-              <td>{{ row.medico }}</td>
-              <td>R$ {{ "%.2f"|format(row.total) }}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-        <p class="grand">Total geral: R$ {{ "%.2f"|format(grand_total) }}</p>
-      </section>
-    {% endif %}
-  </main>
+        <div id="loading" class="hidden text-center py-10">
+            <i class="fas fa-circle-notch fa-spin text-3xl text-blue-600 mb-3"></i>
+            <p class="text-gray-500 font-medium">Processando documento...</p>
+        </div>
+
+        <div id="resultsArea" class="hidden bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+            <div class="p-6 border-b border-gray-100 bg-gray-50">
+                <h2 class="text-xl font-bold text-gray-800">Resumo de Faturamento</h2>
+            </div>
+            
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-white text-gray-500 text-sm border-b border-gray-100">
+                            <th class="px-6 py-4 font-medium">Médico / Prestador</th>
+                            <th class="px-6 py-4 font-medium text-right">Faturamento (R$)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="resultsTableBody" class="divide-y divide-gray-50">
+                        <!-- Injetado via JavaScript -->
+                    </tbody>
+                    <!-- Rodapé com o Somatório Final -->
+                    <tfoot class="bg-blue-50 border-t-2 border-blue-100">
+                        <tr>
+                            <td class="px-6 py-4 text-blue-900 font-bold text-lg">SOMA TOTAL</td>
+                            <td id="totalRow" class="px-6 py-4 text-right text-blue-900 font-bold text-lg">R$ 0,00</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const fileInput = document.getElementById('pdfFile');
+        const dropZone = document.getElementById('dropZone');
+        const uploadForm = document.getElementById('uploadForm');
+        const loading = document.getElementById('loading');
+        const resultsArea = document.getElementById('resultsArea');
+        const resultsTableBody = document.getElementById('resultsTableBody');
+        const fileNameDisplay = document.getElementById('fileNameDisplay');
+        const totalRow = document.getElementById('totalRow');
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('border-blue-500', 'bg-blue-50');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('border-blue-500', 'bg-blue-50');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('border-blue-500', 'bg-blue-50');
+            if (e.dataTransfer.files.length) {
+                fileInput.files = e.dataTransfer.files;
+                processFile();
+            }
+        });
+
+        fileInput.addEventListener('change', processFile);
+
+        async function processFile() {
+            if (!fileInput.files.length) return;
+            
+            const file = fileInput.files[0];
+            fileNameDisplay.textContent = `Arquivo selecionado: ${file.name}`;
+            fileNameDisplay.classList.remove('hidden');
+            
+            const formData = new FormData();
+            formData.append('file', file);
+
+            resultsArea.classList.add('hidden');
+            loading.classList.remove('hidden');
+
+            try {
+                const response = await fetch('/api/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                
+                if (result.error) {
+                    alert(result.error);
+                    return;
+                }
+
+                renderTable(result.data);
+            } catch (error) {
+                alert('Erro ao processar o arquivo.');
+                console.error(error);
+            } finally {
+                loading.classList.add('hidden');
+            }
+        }
+
+        function renderTable(data) {
+            resultsTableBody.innerHTML = '';
+            let totalSoma = 0;
+
+            for (const [nome, valor] of Object.entries(data)) {
+                totalSoma += valor;
+                const row = document.createElement('tr');
+                row.className = "hover:bg-gray-50 transition-colors";
+                row.innerHTML = `
+                    <td class="px-6 py-4 text-gray-700 font-medium">${nome}</td>
+                    <td class="px-6 py-4 text-right text-gray-600">R$ ${valor.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
+                `;
+                resultsTableBody.appendChild(row);
+            }
+
+            // Atualiza a linha de rodapé (Somatório Final)
+            totalRow.textContent = `R$ ${totalSoma.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+            
+            resultsArea.classList.remove('hidden');
+        }
+    </script>
 </body>
 </html>
